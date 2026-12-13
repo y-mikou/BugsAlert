@@ -183,9 +183,10 @@ def view_mode(file_path):
                 
                 if c['error'] and not has_marked_error:
 
-                    ##### 文字色の変更を停止
-                    # char_str = f"{MARK}{char_str}{RESET}"
-                    char_str = f"{char_str}"
+                    ##### 文字色の変更を停止する場合は下の行
+                    ##### less -R で参照すれば文字色は見える
+                    char_str = f"{MARK}{char_str}{RESET}"
+                    # char_str = f"{char_str}"
                     
                     if i + 1 < len(char_sim):
                         if not char_sim[i+1]['error']:
