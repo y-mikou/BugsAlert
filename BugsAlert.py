@@ -175,7 +175,7 @@ def check_mode(file_path):
                     error_reported = True
 
 # レイアウトプレビューモード関数
-def view_mode(file_path):
+def view_mode(file_path, fix_width=False, terminal_color=False):
     print(f"📝 簡易レイアウトプレビュー (幅: 全角{MAX_WIDTH_VALUE//2}文字)")
     print(" " * 6 + "＋" + "ー" * (MAX_WIDTH_VALUE // 2) + "＋")
     with open(file_path, 'r', encoding='utf-8') as f:
@@ -206,14 +206,19 @@ def view_mode(file_path):
                     continue
                 char_str = c['char']
 
-                #########半角spの挿入を停止
-                # if char_str in FIX_WIDTH_CHARS: char_str += " "
+                if fix_width and char_str in FIX_WIDTH_CHARS:
+                    char_str += " "
                 
+<<<<<<< HEAD
                 if c['error'] and not has_marked_error:
 
                     ##### 文字色の変更は停止
                     #char_str = f"{MARK}{char_str}{RESET}"
                     char_str = f"{char_str}"
+=======
+                if terminal_color and c['error'] and not has_marked_error:
+                    char_str = f"{MARK}{char_str}{RESET}"
+>>>>>>> 5c59d95fc1efbffe8430f291d169c195fc7dc968
                     
                     if i + 1 < len(char_sim):
                         if not char_sim[i+1]['error']:
@@ -235,12 +240,14 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("-c", "--check 修正候補を列挙します", action="store_true", dest="mode_check")
     group.add_argument("-v", "--view 簡易プレビューを表示し、修正候補をマークします", action="store_true", dest="mode_view")
+    parser.add_argument("-w", action="store_true", dest="fix_width", help="FIX_WIDTH_CHARSで定義した文字の直後に半角空白を挿入します")
+    parser.add_argument("-t", action="store_true", dest="terminal_color", help="警告箇所にターミナル表示用（less -R等）の制御文字を付与します")
     args = parser.parse_args()
     try:
         if args.mode_check:
             check_mode(args.file)
         elif args.mode_view:
-            view_mode(args.file)
+            view_mode(args.file, fix_width=args.fix_width, terminal_color=args.terminal_color)
     except FileNotFoundError:
         print(f"💩 エラー: ファイル '{args.file}' が見つかりません")
     except Exception as e:
