@@ -22,6 +22,9 @@ GYOMATSU_KINSHI = "「『（【〔〈《〈｛〝"
 ## 行末2文字目に来てはならない(一般的な禁則ではない)
 GYOMATSU2_KINSHI = "「『（【〔〈《〈｛〝。）」』】〕〉》〉｝〟！？!?"
 
+# 文中の括弧が折り返し後に行頭へ来た場合の検出対象
+BRACKET_CHARS = "()[]{}<>（）［］｛｝〈〉《》「」『』【】〔〕〖〗〘〙〚〛"
+
 # 強調表示設定
 MARK = "\033[7m" #表示を反転する
 RESET = "\033[0m"
@@ -32,7 +35,8 @@ def get_char_width(char):
     code = ord(char)
     if 0xFE00 <= code <= 0xFE0F or 0x0300 <= code <= 0x036F:
         return 0
-    if char in "❤✨☀☁☂☃☄★☆": #必要があれば追加してください
+    # 必要があれば追加してください
+    if char in "❤✨☀☁☂☃☄★☆":
         return 2
     status = unicodedata.east_asian_width(char)
     if status in "FWA":
@@ -75,7 +79,13 @@ def run_simulation(raw_line):
             current_w = 0
             line_count += 1
         char_sim.append({
-            'char': char, 'width': w, 'line': line_count, 'pos': current_w, 'error': False, 'is_invisible': (w == 0)
+            'char': char,
+            'width': w,
+            'line': line_count,
+            'pos': current_w,
+            'error': False,
+            'wrapped_bracket': False,
+            'is_invisible': (w == 0),
         })
         current_w += w
     
@@ -88,19 +98,30 @@ def run_simulation(raw_line):
                 c['error'] = True # 全文字をエラー扱いにして強調対象にする
 
     # ルビ・禁則エラー
+    for i in range(1, len(char_sim)):
+        curr = char_sim[i]
+        prev = char_sim[i - 1]
+        if curr['line'] != prev['line'] and curr['char'] in BRACKET_CHARS:
+            curr['wrapped_bracket'] = True
+            curr['error'] = True
+
     for s_idx, e_idx, ruby_w in ruby_items:
-        if s_idx >= len(char_sim) or e_idx >= len(char_sim): continue
+        if s_idx >= len(char_sim) or e_idx >= len(char_sim):
+            continue
         s, e = char_sim[s_idx], char_sim[e_idx]
         if s['line'] != e['line'] or s['pos'] + ruby_w > MAX_WIDTH_VALUE:
-            for idx in range(s_idx, e_idx + 1): char_sim[idx]['error'] = True
+            for idx in range(s_idx, e_idx + 1):
+                char_sim[idx]['error'] = True
     for i in range(1, len(char_sim)):
         curr, prev = char_sim[i], char_sim[i-1]
         if curr['line'] != prev['line']:
-            if curr['char'] in GYOTO_KINSHI: curr['error'] = True
+            if curr['char'] in GYOTO_KINSHI:
+                curr['error'] = True
             if i + 1 < len(char_sim) and char_sim[i + 1]['line'] == curr['line']:
                 if char_sim[i + 1]['char'] in GYOTO2_KINSHI:
                     char_sim[i + 1]['error'] = True
-            if prev['char'] in GYOMATSU_KINSHI: prev['error'] = True
+            if prev['char'] in GYOMATSU_KINSHI:
+                prev['error'] = True
             if i >= 2 and char_sim[i - 2]['line'] == prev['line']:
                 if char_sim[i - 2]['char'] in GYOMATSU2_KINSHI:
                     char_sim[i - 2]['error'] = True
@@ -113,7 +134,8 @@ def check_mode(file_path):
         for line_num, line in enumerate(f, 1):
             raw_line = line.rstrip('\n')
             res = run_simulation(raw_line)
-            if not res: continue
+            if not res:
+                continue
             char_sim, line_count = res
             
             error_reported = False
@@ -126,9 +148,11 @@ def check_mode(file_path):
                     error_reported = True
 
             lines_map = {}
-            for c in char_sim: lines_map.setdefault(c['line'], []).append(c)
+            for c in char_sim:
+                lines_map.setdefault(c['line'], []).append(c)
             for l_idx in sorted(lines_map.keys()):
-                if error_reported: break
+                if error_reported:
+                    break
                 chars = lines_map[l_idx]
                 h_count = sum(1 for c in chars if c['width'] == 1)
                 if h_count % 2 != 0:
@@ -136,7 +160,9 @@ def check_mode(file_path):
                     error_reported = True
                     continue
                 if any(c['error'] for c in chars):
-                    if chars[0]['error'] and chars[0]['char'] in GYOTO_KINSHI:
+                    if chars[0]['wrapped_bracket']:
+                        print(f"L{line_num:4}: 【括弧行頭】 「{chars[0]['char']}」が折り返し後の行頭にあります。")
+                    elif chars[0]['error'] and chars[0]['char'] in GYOTO_KINSHI:
                         print(f"L{line_num:4}: 【行頭禁則】 「{chars[0]['char']}」が第{l_idx+1}折返行の先頭です。")
                     elif len(chars) > 1 and chars[1]['error'] and chars[1]['char'] in GYOTO2_KINSHI:
                         print(f"L{line_num:4}: 【行頭2文字目禁則】 「{chars[1]['char']}」が第{l_idx+1}折返行の2文字目です。")
@@ -159,7 +185,8 @@ def view_mode(file_path):
                 print(f"{line_num:4}: ｜" + "　" * (MAX_WIDTH_VALUE // 2) + "｜")
                 continue
             res = run_simulation(raw_line)
-            if not res: continue
+            if not res:
+                continue
             char_sim, _ = res
             
             has_marked_error = False
@@ -175,7 +202,8 @@ def view_mode(file_path):
                     print(output + "｜")
                     output, w_acc, current_p_line = "      ｜", 0, c['line']
                 
-                if c['is_invisible']: continue
+                if c['is_invisible']:
+                    continue
                 char_str = c['char']
 
                 #########半角spの挿入を停止
@@ -183,8 +211,8 @@ def view_mode(file_path):
                 
                 if c['error'] and not has_marked_error:
 
-                    ##### 文字色の変更を停止
-                    # char_str = f"{MARK}{char_str}{RESET}"
+                    ##### 文字色の変更は停止
+                    #char_str = f"{MARK}{char_str}{RESET}"
                     char_str = f"{char_str}"
                     
                     if i + 1 < len(char_sim):
